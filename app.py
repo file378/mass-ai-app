@@ -1,15 +1,14 @@
 import streamlit as st
 from google import genai
-from google.genai import types
 from PIL import Image
 import os
 
-# 画面のタイトル設定（スマホで見やすいレイアウト）
+# スマホで見やすい画面設定
 st.set_page_config(page_title="数学弱点分析AI", layout="centered")
 st.title("📐 数学テスト弱点分析＆類題AI")
-st.write("問題用紙と答案の写真をアップロードすると、弱点分析・途中式付きの解説・類題を自動で作成します。")
+st.caption("問題と答案をアップすると、4つの項目を整理して出力します。")
 
-# APIキーの読み込み（Secretsファイルがなくてもエラーにならない書き方）
+# APIキーの読み込み
 try:
     api_key = st.secrets["GEMINI_API_KEY"]
 except Exception:
@@ -18,20 +17,42 @@ except Exception:
 if not api_key:
     st.error("APIキーが設定されていません。")
     st.stop()
+
 client = genai.Client(api_key=api_key)
 
-# AIにあらかじめ指示しておくルール（毎回入力しなくて済むように固定）
+# AIの出力を5つのパーツ（見出し＋4項目）に分割させる指示
 SYSTEM_PROMPT = """
-あなたは優秀な高校数学の先生です。アップロードされた数学の問題と生徒の答案画像から、以下の4点を必ず出力してください。
-数式はすべてLaTeX形式（インラインは $...$ 、ブロックは $$...$$ ）で記述し、読みやすく整理してください。
+あなたは優秀な高校数学の先生です。アップロードされた数学の問題と生徒の答案画像から、以下の5つのパーツに分けて出力してください。
+各パーツの間には必ず「===SECTION===」という区切り文字だけを1行入れてください（余計な挨拶や番号見出しは不要です）。
+数式はすべてLaTeX形式（インラインは $...$ 、ブロックは $$...$$ ）で記述してください。
 
-1. **間違いの特定**: どの大問・小問で間違えているか（または空欄か）を特定する。
-2. **単元と原因の分析**: 該当する高校数学の単元名（例：数学IIの指数・対数関数など）と、つまずいている具体的な原因（計算ミス、公式の適用ミス、立式ミスなど）を分析する。
-3. **完全な解説**: 省略なしの**全ての途中式**を含めた詳しい解説を作成する。なぜその式変形になるのかも一言添える。
-4. **類題と解答**: 間違えた問題と同じ単元・同じ難易度の類題を1問作成し、その問題についても省略なしの**全ての途中式**付きで解答を示す。
+【パーツ0：1行サマリー】
+「大問番号：単元名（ミスの種類）」の形式で1行だけ出力する（例：大問2(2)：指数・対数関数（符号ミス））
+
+===SECTION===
+
+【パーツ1：どこで間違えたか・原因分析】
+・**間違い箇所**: どの大問・小問か（または空欄か）
+・**該当単元**: 高校数学の単元名
+・**つまずきの原因**: 計算ミス、公式の適用ミス、立式ミスなどの具体的な原因分析
+
+===SECTION===
+
+【パーツ2：省略なしの完全解説】
+省略なしの**全ての途中式**を含めた詳しい解説。なぜその式変形になるのかも一言添える。
+
+===SECTION===
+
+【パーツ3：類題の問題文】
+間違えた問題と同じ単元・同じ難易度の類題を1問だけ作成する（※ここではまだ答えを書かないこと）。
+
+===SECTION===
+
+【パーツ4：類題の解答と途中式】
+パーツ3の類題について、省略なしの**全ての途中式**と最終的な答えを示す。
 """
 
-# スマホのカメラやアルバムから画像を選ぶボタン
+# 画像アップロード
 uploaded_files = st.file_uploader(
     "問題と答案の画像を選択（複数枚OK）",
     type=["jpg", "jpeg", "png"],
@@ -40,9 +61,9 @@ uploaded_files = st.file_uploader(
 
 if uploaded_files:
     images = [Image.open(file) for file in uploaded_files]
-    for i, img in enumerate(images):
-        st.image(img, caption=f"アップロードされた画像 {i+1}", width=250)
-
+    with st.expander("📷 アップロードした画像を確認する", expanded=False):
+        for i, img in enumerate(images):
+            st.image(img, caption=f"画像 {i+1}", use_container_width=True)
 
     if st.button("分析と類題作成を開始する", type="primary", use_container_width=True):
         with st.spinner("AIが答案を分析して解説と類題を作成中です..."):
@@ -52,7 +73,30 @@ if uploaded_files:
                     model="gemini-3.5-flash-lite",
                     contents=contents,
                 )
-                st.markdown("---")
-                st.markdown(response.text)
+                
+                # AIの返答を区切り文字で分割
+                parts = response.text.split("===SECTION===")
+                
+                if len(parts) >= 5:
+                    st.markdown("---")
+                    # 一番上に1行サマリーを目立つ枠で表示
+                    st.info(f"📌 **{parts[0].strip()}**")
+                    
+                    # 4つのアコーディオン（1つ目だけ最初から開いた状態）
+                    with st.expander("1. どこで間違えたか・原因分析", expanded=True):
+                        st.markdown(parts[1].strip())
+                        
+                    with st.expander("2. 省略なしの完全解説を見る", expanded=False):
+                        st.markdown(parts[2].strip())
+                        
+                    with st.expander("3. 類題に挑戦する（問題文のみ）", expanded=False):
+                        st.markdown(parts[3].strip())
+                        
+                    with st.expander("4. 類題の解答と途中式を見る", expanded=False):
+                        st.markdown(parts[4].strip())
+                else:
+                    # 万が一分割がうまくいかなかった場合はそのまま表示
+                    st.markdown(response.text)
+                    
             except Exception as e:
                 st.error(f"エラーが発生しました: {e}")
