@@ -40,14 +40,16 @@ uploaded_files = st.file_uploader(
 
 if uploaded_files:
     images = [Image.open(file) for file in uploaded_files]
-    st.image(images, caption="アップロードされた画像", width=250)
+    for i, img in enumerate(images):
+        st.image(img, caption=f"アップロードされた画像 {i+1}", width=250)
+
 
     if st.button("分析と類題作成を開始する", type="primary", use_container_width=True):
         with st.spinner("AIが答案を分析して解説と類題を作成中です..."):
             try:
                 contents = [SYSTEM_PROMPT] + images
                 response = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-3.5-flash-lite",
                     contents=contents,
                 )
                 st.markdown("---")
