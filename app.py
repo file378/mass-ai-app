@@ -9,12 +9,15 @@ st.set_page_config(page_title="数学弱点分析AI", layout="centered")
 st.title("📐 数学テスト弱点分析＆類題AI")
 st.write("問題用紙と答案の写真をアップロードすると、弱点分析・途中式付きの解説・類題を自動で作成します。")
 
-# APIキーの読み込み
-api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+# APIキーの読み込み（Secretsファイルがなくてもエラーにならない書き方）
+try:
+    api_key = st.secrets["GEMINI_API_KEY"]
+except Exception:
+    api_key = os.environ.get("GEMINI_API_KEY")
+
 if not api_key:
     st.error("APIキーが設定されていません。")
     st.stop()
-
 client = genai.Client(api_key=api_key)
 
 # AIにあらかじめ指示しておくルール（毎回入力しなくて済むように固定）
